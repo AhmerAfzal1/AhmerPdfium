@@ -43,13 +43,16 @@ class PdfTextPage(
         }
     }
 
-    private val pageLinkPtr: Long by lazy {
+    // Kept as a Lazy so close() can tell whether the links were ever loaded.
+    private val pageLink: Lazy<Long> = lazy {
         synchronized(lock = PdfiumCore.lock) {
             nativeLoadWebLink(textPagePtr = textPagePtr).also {
                 if (it == 0L) throw IllegalStateException("Failed to load page links")
             }
         }
     }
+
+    private val pageLinkPtr: Long by pageLink
 
     /**
      * Gets the number of web links present in the PDF page.
@@ -499,8 +502,11 @@ class PdfTextPage(
                 if (--it.count > 0) return
                 pageMap.remove(key = pageIndex)
             }
+            // The web links are extracted from this text page, so close them while the page is still
+            // open, and only if something loaded them: reading pageLinkPtr here would load them now,
+            // and after nativeCloseTextPage that would read the freed page.
+            if (pageLink.isInitialized()) nativeClosePageLink(pageLinkPtr = pageLinkPtr)
             nativeCloseTextPage(pagePtr = textPagePtr)
-            nativeClosePageLink(pageLinkPtr)
             pageMap.clear()
         }
     }
