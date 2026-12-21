@@ -495,12 +495,17 @@ class PdfiumCore(
 
     override fun close() {
         Log.v(TAG, "Closing PdfDocument")
-        // Close all native page handles - when closing the document entirely,
-        // we must free all native resources regardless of reference count
-        for (entry in doc.pageCache.values) {
-            nativeClosePage(pagePtr = entry.pagePtr)
+        // PDFium can't take two calls at once, even on different documents, so freeing the pages
+        // takes the same lock as every other call. doc.close() takes it again, which is fine:
+        // the lock is reentrant.
+        synchronized(lock = lock) {
+            // Close all native page handles - when closing the document entirely,
+            // we must free all native resources regardless of reference count
+            for (entry in doc.pageCache.values) {
+                nativeClosePage(pagePtr = entry.pagePtr)
+            }
+            doc.close()
         }
-        doc.close()
     }
 
     companion object {
